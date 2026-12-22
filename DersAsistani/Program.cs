@@ -1,5 +1,7 @@
 // Program başlangıç dosyası
 // Program çalışınca önce veritabanı tabloları hazırlanır, sonra giriş ekranı açılır.
+using Microsoft.Data.Sqlite;
+
 namespace DersAsistani
 {
     internal static class Program
@@ -12,12 +14,11 @@ namespace DersAsistani
 
             try
             {
-                // Tablolar yoksa oluşturulur, ilk açılışta örnek veriler eklenir
                 Veritabani.TablolariOlustur();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Veritabanı hazırlanırken hata oluştu: " + hata.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
                 return;
             }
 

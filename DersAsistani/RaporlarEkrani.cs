@@ -1,7 +1,9 @@
 // Raporlar Ekranı
 // Her ders için konu sayısı, biten konu sayısı ve sınav sayısı gösterilir.
 // Tablo Excel'de açılabilen CSV dosyası olarak kaydedilebilir.
+using System.Data;
 using System.Text;
+using Microsoft.Data.Sqlite;
 
 namespace DersAsistani
 {
@@ -13,21 +15,30 @@ namespace DersAsistani
         }
 
         // Form açılınca raporu yükler
-        // Alt sorgular (subquery) ile diğer tablolardan sayıları alıyoruz
+        // Alt sorgular (subquery) ile diğer tablolardan sayıları alıyoruz (COUNT)
         private void RaporlarEkrani_Load(object sender, EventArgs e)
         {
             try
             {
-                dgvRapor.DataSource = Veritabani.TabloGetir(
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText =
                     @"SELECT DersAdi,
                              (SELECT COUNT(*) FROM Konular WHERE Konular.DersId = Dersler.Id) AS KonuSayisi,
                              (SELECT COUNT(*) FROM Konular WHERE Konular.DersId = Dersler.Id AND Tamamlandi = 1) AS BitenKonu,
                              (SELECT COUNT(*) FROM Sinavlar WHERE Sinavlar.DersId = Dersler.Id) AS SinavSayisi
-                      FROM Dersler");
+                      FROM Dersler";
+
+                var tablo = new DataTable();
+                using var reader = cmd.ExecuteReader();
+                tablo.Load(reader);
+
+                dgvRapor.DataSource = tablo;
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Rapor yüklenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
@@ -37,6 +48,7 @@ namespace DersAsistani
             SaveFileDialog kaydet = new SaveFileDialog();
             kaydet.Filter = "CSV Dosyası (*.csv)|*.csv";
             kaydet.FileName = "rapor.csv";
+            kaydet.OverwritePrompt = true;   // dosya varsa "değiştirilsin mi?" diye sorar
 
             if (kaydet.ShowDialog() != DialogResult.OK) return;
 

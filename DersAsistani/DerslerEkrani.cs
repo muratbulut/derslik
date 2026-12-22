@@ -1,6 +1,7 @@
 // Dersler Ekranı
 // Ders ekleme, güncelleme, silme ve listeleme (CRUD) işlemleri yapılır.
 // Veriler "Dersler" tablosunda tutulur.
+using System.Data;
 using Microsoft.Data.Sqlite;
 
 namespace DersAsistani
@@ -21,41 +22,54 @@ namespace DersAsistani
             ListeyiYenile();
         }
 
-        // Dersleri veritabanından okuyup tabloya doldurur (READ)
+        // READ: dersleri veritabanından okuyup tabloya doldurur
         private void ListeyiYenile()
         {
             try
             {
-                dgvDersler.DataSource = Veritabani.TabloGetir("SELECT Id, DersAdi, Kredi FROM Dersler");
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT Id, DersAdi, Kredi FROM Dersler";
+
+                var tablo = new DataTable();
+                using var reader = cmd.ExecuteReader();
+                tablo.Load(reader);   // satırlar DataTable'a kopyalanır
+
+                dgvDersler.DataSource = tablo;
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Dersler listelenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
-        // Yeni ders ekler (CREATE)
+        // CREATE: yeni ders ekler
         private void btnEkle_Click(object sender, EventArgs e)
         {
             if (!DersKontrol()) return;
 
             try
             {
-                Veritabani.KomutCalistir("INSERT INTO Dersler (DersAdi, Kredi) VALUES (@ad, @kredi)",
-                    new SqliteParameter("@ad", txtDersAdi.Text),
-                    new SqliteParameter("@kredi", txtKredi.Text));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "INSERT INTO Dersler (DersAdi, Kredi) VALUES ($ad, $kredi)";
+                cmd.Parameters.AddWithValue("$ad", txtDersAdi.Text.Trim());
+                cmd.Parameters.AddWithValue("$kredi", int.Parse(txtKredi.Text));
+                cmd.ExecuteNonQuery();
 
-                lblDurum.Text = "Durum: " + txtDersAdi.Text + " eklendi";
+                lblDurum.Text = "Durum: ders eklendi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Ders eklenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
-        // Seçilen dersi günceller (UPDATE)
+        // UPDATE: seçilen dersi günceller
         private void btnGuncelle_Click(object sender, EventArgs e)
         {
             if (secilenId == -1)
@@ -68,22 +82,26 @@ namespace DersAsistani
 
             try
             {
-                Veritabani.KomutCalistir("UPDATE Dersler SET DersAdi = @ad, Kredi = @kredi WHERE Id = @id",
-                    new SqliteParameter("@ad", txtDersAdi.Text),
-                    new SqliteParameter("@kredi", txtKredi.Text),
-                    new SqliteParameter("@id", secilenId));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE Dersler SET DersAdi = $ad, Kredi = $kredi WHERE Id = $id";
+                cmd.Parameters.AddWithValue("$ad", txtDersAdi.Text.Trim());
+                cmd.Parameters.AddWithValue("$kredi", int.Parse(txtKredi.Text));
+                cmd.Parameters.AddWithValue("$id", secilenId);
+                cmd.ExecuteNonQuery();
 
                 lblDurum.Text = "Durum: ders güncellendi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Ders güncellenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
-        // Seçilen dersi siler (DELETE). Derse ait konu ve sınavlar da silinir (ON DELETE CASCADE).
+        // DELETE: seçilen dersi siler. Derse ait konu ve sınavlar da silinir (ON DELETE CASCADE).
         private void btnSil_Click(object sender, EventArgs e)
         {
             if (secilenId == -1)
@@ -92,20 +110,26 @@ namespace DersAsistani
                 return;
             }
 
-            DialogResult cevap = MessageBox.Show("Ders ve derse ait konu/sınavlar silinsin mi?", "Onay", MessageBoxButtons.YesNo);
-            if (cevap != DialogResult.Yes) return;
+            // Silmeden önce soruyoruz
+            if (MessageBox.Show("Ders ve derse ait konu/sınavlar silinsin mi?",
+                "Onay", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
 
             try
             {
-                Veritabani.KomutCalistir("DELETE FROM Dersler WHERE Id = @id", new SqliteParameter("@id", secilenId));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "DELETE FROM Dersler WHERE Id = $id";
+                cmd.Parameters.AddWithValue("$id", secilenId);
+                cmd.ExecuteNonQuery();
 
                 lblDurum.Text = "Durum: ders silindi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Ders silinemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
@@ -126,7 +150,7 @@ namespace DersAsistani
         {
             if (e.RowIndex < 0) return; // başlığa tıklandıysa bir şey yapma
 
-            DataGridViewRow satir = dgvDersler.Rows[e.RowIndex];
+            DataGridViewRow satir = dgvDersler.CurrentRow;
             secilenId = Convert.ToInt32(satir.Cells["Id"].Value);
             txtDersAdi.Text = satir.Cells["DersAdi"].Value.ToString();
             txtKredi.Text = satir.Cells["Kredi"].Value.ToString();

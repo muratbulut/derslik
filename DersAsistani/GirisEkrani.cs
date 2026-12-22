@@ -1,6 +1,5 @@
 // Giriş Ekranı
 // Kullanıcı adı ve şifre veritabanındaki Kullanicilar tablosundan kontrol edilir.
-using System.Data;
 using Microsoft.Data.Sqlite;
 
 namespace DersAsistani
@@ -19,13 +18,19 @@ namespace DersAsistani
 
             try
             {
-                // Parametreli sorgu (@ad, @sifre) kullanıyoruz, SQL Injection'a karşı güvenli
-                DataTable sonuc = Veritabani.TabloGetir(
-                    "SELECT Id FROM Kullanicilar WHERE KullaniciAdi = @ad AND Sifre = @sifre",
-                    new SqliteParameter("@ad", txtKullaniciAdi.Text),
-                    new SqliteParameter("@sifre", txtSifre.Text));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
 
-                if (sonuc.Rows.Count > 0)
+                // Parametreli sorgu ($ad, $sifre) kullanıyoruz, SQL Injection'a karşı güvenli
+                cmd.CommandText = "SELECT COUNT(*) FROM Kullanicilar WHERE KullaniciAdi = $ad AND Sifre = $sifre";
+                cmd.Parameters.AddWithValue("$ad", txtKullaniciAdi.Text);
+                cmd.Parameters.AddWithValue("$sifre", txtSifre.Text);
+
+                // ExecuteScalar tek bir değer döndürür (burada eşleşen kullanıcı sayısı)
+                long sayi = (long)cmd.ExecuteScalar();
+
+                if (sayi > 0)
                 {
                     // Giriş başarılı, ana ekranı aç
                     AnaEkran anaEkran = new AnaEkran(txtKullaniciAdi.Text);
@@ -40,9 +45,9 @@ namespace DersAsistani
                     txtSifre.Focus();
                 }
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Giriş sırasında hata oluştu: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 

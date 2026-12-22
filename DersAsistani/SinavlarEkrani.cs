@@ -2,6 +2,7 @@
 // Derslerin sınav tarihleri ve hedef notları tutulur.
 // Sınav türü RadioButton ile (Vize / Final), tarih DateTimePicker ile seçilir.
 // Veriler "Sinavlar" tablosunda tutulur.
+using System.Data;
 using Microsoft.Data.Sqlite;
 
 namespace DersAsistani
@@ -19,32 +20,58 @@ namespace DersAsistani
         // Form açılınca dersleri doldurur ve sınavları listeler
         private void SinavlarEkrani_Load(object sender, EventArgs e)
         {
-            try
-            {
-                Veritabani.DersleriComboBoxaDoldur(cmbDers);
-            }
-            catch (Exception hata)
-            {
-                MessageBox.Show("Dersler yüklenemedi: " + hata.Message);
-            }
-
             rdbVize.Checked = true;
+            DersleriDoldur();
             ListeyiYenile();
         }
 
-        // Sınavları ders adıyla birlikte, tarihe göre sıralı listeler
+        // Dersleri ComboBox'a doldurur
+        private void DersleriDoldur()
+        {
+            try
+            {
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT Id, DersAdi FROM Dersler";
+
+                var tablo = new DataTable();
+                using var reader = cmd.ExecuteReader();
+                tablo.Load(reader);
+
+                cmbDers.DataSource = tablo;
+                cmbDers.DisplayMember = "DersAdi";
+                cmbDers.ValueMember = "Id";
+                cmbDers.SelectedIndex = -1;
+            }
+            catch (SqliteException hata)
+            {
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
+            }
+        }
+
+        // READ: sınavları ders adıyla birlikte, tarihe göre sıralı listeler
         private void ListeyiYenile()
         {
             try
             {
-                dgvSinavlar.DataSource = Veritabani.TabloGetir(
-                    @"SELECT Sinavlar.Id, Sinavlar.DersId, Dersler.DersAdi, Sinavlar.SinavTuru, Sinavlar.Tarih, Sinavlar.HedefNot
-                      FROM Sinavlar INNER JOIN Dersler ON Sinavlar.DersId = Dersler.Id
-                      ORDER BY Sinavlar.Tarih");
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText =
+                    "SELECT Sinavlar.Id, Sinavlar.DersId, Dersler.DersAdi, Sinavlar.SinavTuru, Sinavlar.Tarih, Sinavlar.HedefNot " +
+                    "FROM Sinavlar INNER JOIN Dersler ON Sinavlar.DersId = Dersler.Id " +
+                    "ORDER BY Sinavlar.Tarih";
+
+                var tablo = new DataTable();
+                using var reader = cmd.ExecuteReader();
+                tablo.Load(reader);
+
+                dgvSinavlar.DataSource = tablo;
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Sınavlar listelenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
@@ -57,30 +84,34 @@ namespace DersAsistani
                 return "Vize";
         }
 
-        // Yeni sınav ekler (CREATE)
+        // CREATE: yeni sınav ekler
         private void btnEkle_Click(object sender, EventArgs e)
         {
             if (!SinavKontrol()) return;
 
             try
             {
-                Veritabani.KomutCalistir("INSERT INTO Sinavlar (DersId, SinavTuru, Tarih, HedefNot) VALUES (@dersId, @tur, @tarih, @hedef)",
-                    new SqliteParameter("@dersId", cmbDers.SelectedValue),
-                    new SqliteParameter("@tur", SinavTuruGetir()),
-                    new SqliteParameter("@tarih", dtpTarih.Value.ToString("yyyy-MM-dd")),
-                    new SqliteParameter("@hedef", txtHedefNot.Text));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "INSERT INTO Sinavlar (DersId, SinavTuru, Tarih, HedefNot) VALUES ($dersId, $tur, $tarih, $hedef)";
+                cmd.Parameters.AddWithValue("$dersId", cmbDers.SelectedValue);
+                cmd.Parameters.AddWithValue("$tur", SinavTuruGetir());
+                cmd.Parameters.AddWithValue("$tarih", dtpTarih.Value.ToString("yyyy-MM-dd"));
+                cmd.Parameters.AddWithValue("$hedef", int.Parse(txtHedefNot.Text));
+                cmd.ExecuteNonQuery();
 
                 lblDurum.Text = "Durum: sınav eklendi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Sınav eklenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
-        // Seçilen sınavı günceller (UPDATE)
+        // UPDATE: seçilen sınavı günceller
         private void btnGuncelle_Click(object sender, EventArgs e)
         {
             if (secilenId == -1)
@@ -93,24 +124,28 @@ namespace DersAsistani
 
             try
             {
-                Veritabani.KomutCalistir("UPDATE Sinavlar SET DersId = @dersId, SinavTuru = @tur, Tarih = @tarih, HedefNot = @hedef WHERE Id = @id",
-                    new SqliteParameter("@dersId", cmbDers.SelectedValue),
-                    new SqliteParameter("@tur", SinavTuruGetir()),
-                    new SqliteParameter("@tarih", dtpTarih.Value.ToString("yyyy-MM-dd")),
-                    new SqliteParameter("@hedef", txtHedefNot.Text),
-                    new SqliteParameter("@id", secilenId));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE Sinavlar SET DersId = $dersId, SinavTuru = $tur, Tarih = $tarih, HedefNot = $hedef WHERE Id = $id";
+                cmd.Parameters.AddWithValue("$dersId", cmbDers.SelectedValue);
+                cmd.Parameters.AddWithValue("$tur", SinavTuruGetir());
+                cmd.Parameters.AddWithValue("$tarih", dtpTarih.Value.ToString("yyyy-MM-dd"));
+                cmd.Parameters.AddWithValue("$hedef", int.Parse(txtHedefNot.Text));
+                cmd.Parameters.AddWithValue("$id", secilenId);
+                cmd.ExecuteNonQuery();
 
                 lblDurum.Text = "Durum: sınav güncellendi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Sınav güncellenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
-        // Seçilen sınavı siler (DELETE)
+        // DELETE: seçilen sınavı siler
         private void btnSil_Click(object sender, EventArgs e)
         {
             if (secilenId == -1)
@@ -119,17 +154,24 @@ namespace DersAsistani
                 return;
             }
 
+            if (MessageBox.Show("Sınav silinsin mi?", "Onay", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+
             try
             {
-                Veritabani.KomutCalistir("DELETE FROM Sinavlar WHERE Id = @id", new SqliteParameter("@id", secilenId));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "DELETE FROM Sinavlar WHERE Id = $id";
+                cmd.Parameters.AddWithValue("$id", secilenId);
+                cmd.ExecuteNonQuery();
 
                 lblDurum.Text = "Durum: sınav silindi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Sınav silinemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
@@ -150,7 +192,7 @@ namespace DersAsistani
         {
             if (e.RowIndex < 0) return;
 
-            DataGridViewRow satir = dgvSinavlar.Rows[e.RowIndex];
+            DataGridViewRow satir = dgvSinavlar.CurrentRow;
             secilenId = Convert.ToInt32(satir.Cells["Id"].Value);
             cmbDers.SelectedValue = satir.Cells["DersId"].Value;
             dtpTarih.Value = DateTime.Parse(satir.Cells["Tarih"].Value.ToString());

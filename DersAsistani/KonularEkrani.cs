@@ -1,6 +1,7 @@
 // Konular Ekranı
 // Derslere konu eklenir, konu bitince "tamamlandı" işaretlenir.
 // Veriler "Konular" tablosunda tutulur. Konular tablosu DersId ile Dersler tablosuna bağlıdır.
+using System.Data;
 using Microsoft.Data.Sqlite;
 
 namespace DersAsistani
@@ -18,56 +19,87 @@ namespace DersAsistani
         // Form açılınca dersleri ComboBox'a doldurur ve konuları listeler
         private void KonularEkrani_Load(object sender, EventArgs e)
         {
-            try
-            {
-                Veritabani.DersleriComboBoxaDoldur(cmbDers);
-            }
-            catch (Exception hata)
-            {
-                MessageBox.Show("Dersler yüklenemedi: " + hata.Message);
-            }
-
+            DersleriDoldur();
             ListeyiYenile();
         }
 
-        // Konuları ders adıyla birlikte listeler (INNER JOIN ile iki tablo birleşiyor)
+        // Dersleri ComboBox'a doldurur
+        // DisplayMember -> ekranda görünen (ders adı), ValueMember -> arkada tutulan (Id)
+        private void DersleriDoldur()
+        {
+            try
+            {
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT Id, DersAdi FROM Dersler";
+
+                var tablo = new DataTable();
+                using var reader = cmd.ExecuteReader();
+                tablo.Load(reader);
+
+                cmbDers.DataSource = tablo;
+                cmbDers.DisplayMember = "DersAdi";
+                cmbDers.ValueMember = "Id";
+                cmbDers.SelectedIndex = -1;
+            }
+            catch (SqliteException hata)
+            {
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
+            }
+        }
+
+        // READ: konuları ders adıyla birlikte listeler (INNER JOIN ile iki tablo birleşiyor)
         private void ListeyiYenile()
         {
             try
             {
-                dgvKonular.DataSource = Veritabani.TabloGetir(
-                    @"SELECT Konular.Id, Konular.DersId, Dersler.DersAdi, Konular.KonuAdi, Konular.Tamamlandi
-                      FROM Konular INNER JOIN Dersler ON Konular.DersId = Dersler.Id");
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText =
+                    "SELECT Konular.Id, Konular.DersId, Dersler.DersAdi, Konular.KonuAdi, Konular.Tamamlandi " +
+                    "FROM Konular INNER JOIN Dersler ON Konular.DersId = Dersler.Id";
+
+                var tablo = new DataTable();
+                using var reader = cmd.ExecuteReader();
+                tablo.Load(reader);
+
+                dgvKonular.DataSource = tablo;
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Konular listelenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
-        // Yeni konu ekler (CREATE)
+        // CREATE: yeni konu ekler
         private void btnEkle_Click(object sender, EventArgs e)
         {
             if (!KonuKontrol()) return;
 
             try
             {
-                Veritabani.KomutCalistir("INSERT INTO Konular (DersId, KonuAdi, Tamamlandi) VALUES (@dersId, @ad, @tamam)",
-                    new SqliteParameter("@dersId", cmbDers.SelectedValue),
-                    new SqliteParameter("@ad", txtKonuAdi.Text),
-                    new SqliteParameter("@tamam", chkTamamlandi.Checked ? 1 : 0));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "INSERT INTO Konular (DersId, KonuAdi, Tamamlandi) VALUES ($dersId, $ad, $tamam)";
+                cmd.Parameters.AddWithValue("$dersId", cmbDers.SelectedValue);
+                cmd.Parameters.AddWithValue("$ad", txtKonuAdi.Text.Trim());
+                cmd.Parameters.AddWithValue("$tamam", chkTamamlandi.Checked ? 1 : 0);
+                cmd.ExecuteNonQuery();
 
                 lblDurum.Text = "Durum: konu eklendi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Konu eklenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
-        // Seçilen konuyu günceller (UPDATE)
+        // UPDATE: seçilen konuyu günceller
         private void btnGuncelle_Click(object sender, EventArgs e)
         {
             if (secilenId == -1)
@@ -80,23 +112,27 @@ namespace DersAsistani
 
             try
             {
-                Veritabani.KomutCalistir("UPDATE Konular SET DersId = @dersId, KonuAdi = @ad, Tamamlandi = @tamam WHERE Id = @id",
-                    new SqliteParameter("@dersId", cmbDers.SelectedValue),
-                    new SqliteParameter("@ad", txtKonuAdi.Text),
-                    new SqliteParameter("@tamam", chkTamamlandi.Checked ? 1 : 0),
-                    new SqliteParameter("@id", secilenId));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE Konular SET DersId = $dersId, KonuAdi = $ad, Tamamlandi = $tamam WHERE Id = $id";
+                cmd.Parameters.AddWithValue("$dersId", cmbDers.SelectedValue);
+                cmd.Parameters.AddWithValue("$ad", txtKonuAdi.Text.Trim());
+                cmd.Parameters.AddWithValue("$tamam", chkTamamlandi.Checked ? 1 : 0);
+                cmd.Parameters.AddWithValue("$id", secilenId);
+                cmd.ExecuteNonQuery();
 
                 lblDurum.Text = "Durum: konu güncellendi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Konu güncellenemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
-        // Seçilen konuyu siler (DELETE)
+        // DELETE: seçilen konuyu siler
         private void btnSil_Click(object sender, EventArgs e)
         {
             if (secilenId == -1)
@@ -105,17 +141,24 @@ namespace DersAsistani
                 return;
             }
 
+            if (MessageBox.Show("Konu silinsin mi?", "Onay", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+
             try
             {
-                Veritabani.KomutCalistir("DELETE FROM Konular WHERE Id = @id", new SqliteParameter("@id", secilenId));
+                using var conn = Veritabani.BaglantiGetir();
+                conn.Open();
+                var cmd = conn.CreateCommand();
+                cmd.CommandText = "DELETE FROM Konular WHERE Id = $id";
+                cmd.Parameters.AddWithValue("$id", secilenId);
+                cmd.ExecuteNonQuery();
 
                 lblDurum.Text = "Durum: konu silindi";
                 FormuTemizle();
                 ListeyiYenile();
             }
-            catch (Exception hata)
+            catch (SqliteException hata)
             {
-                MessageBox.Show("Konu silinemedi: " + hata.Message);
+                MessageBox.Show("Veritabanı hatası: " + hata.Message);
             }
         }
 
@@ -136,11 +179,11 @@ namespace DersAsistani
         {
             if (e.RowIndex < 0) return;
 
-            DataGridViewRow satir = dgvKonular.Rows[e.RowIndex];
+            DataGridViewRow satir = dgvKonular.CurrentRow;
             secilenId = Convert.ToInt32(satir.Cells["Id"].Value);
             cmbDers.SelectedValue = satir.Cells["DersId"].Value;
             txtKonuAdi.Text = satir.Cells["KonuAdi"].Value.ToString();
-            chkTamamlandi.Checked = satir.Cells["Tamamlandi"].Value.ToString() == "1";
+            chkTamamlandi.Checked = Convert.ToInt32(satir.Cells["Tamamlandi"].Value) == 1;
         }
 
         // Girilen bilgileri kontrol eder
