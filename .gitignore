@@ -1,0 +1,7 @@
+# Visual Studio ve derleme klasörleri
+.vs/
+bin/
+obj/
+*.user
+# Veritabanı dosyası program çalışınca kendiliğinden oluşur
+*.db
